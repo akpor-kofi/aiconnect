@@ -9,9 +9,19 @@ A pull request from someone outside the maintainers goes through these steps bef
 3. The other writes the direction review: they say why merging the pull request matters for where the SDK and the apps are going, name the rule of the [direction of the project](#direction-of-the-project) it follows and give their arguments. One person cannot write both reviews.
 4. Both reviews follow the [review template](.github/REVIEW_TEMPLATE.md). A new commit makes the earlier reviews stale, so the two reviewers review the new commit again. A comment counts for the latest commit pushed before it was posted. The check `Peer review` adds the label `peer-approved` once the two reviews are on the latest commit. It reads a comment as soon as it is posted and a GitHub review within about 15 minutes.
 5. A maintainer then reviews the pull request and decides. A pull request without the two reviews on its latest commit is not considered.
-6. A bug report or a guard report that no pull request has named three hours after it was opened gets one comment inviting a pull request that fixes it, with this rule. A feature request gets none, since it waits for a maintainer's decision, and neither does an issue about AI Wallet, whose code is not public.
+6. A bug report or a guard report that no pull request has named three hours after it was opened gets one comment inviting a pull request that fixes it, with this rule and what makes [a real upgrade](#a-real-upgrade). A feature request gets none, since it waits for a maintainer's decision, and neither does an issue about AI Wallet, whose code is not public.
 
 The maintainers are the people who hold the repository: its owner, the members of the TensorPass organization and its collaborators. Their pull requests skip the two peer reviews, and their reviews do not count toward the two.
+
+## A real upgrade
+
+We merge a pull request when it makes AI Connect better for the people who use it. Check these three points before you write one, and answer them in its description:
+
+1. A visitor or a site meets the problem in ordinary use. Say who meets it, where, and how often.
+2. You saw the problem yourself in a real browser or a real app, and you show it with the steps, a screenshot or a recording.
+3. The change is small for what it brings. Count the code, the tests, the texts in five languages and the bytes every visitor downloads.
+
+We close a pull request opened for its own sake, even when its code is right. Such pull requests handle a value that no SDK, app or site sends, reword a text that already says it, add an option or an example no site asked for, or answer an issue their author opened a minute earlier with no person who met the problem.
 
 ## Direction of the project
 
