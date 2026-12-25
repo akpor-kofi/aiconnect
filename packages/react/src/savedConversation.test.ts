@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import type { ChatMessage, WebAccountId } from '@tensorpass/aiconnect';
 import type { PreparedAttachment } from '@tensorpass/aiconnect/attachments';
 import {
-  belongsTo, claimConversation, conversationKey, forgetSaved, keepOpen, keptConversation,
-  readConversation, reopens, storedText, tabStorage, writeConversation,
+  belongsTo, claimConversation, conversationKey, forgetSaved, keepOpen, keepWalletDraft, keptConversation,
+  readConversation, reopens, storedText, tabStorage, takeWalletDraft, writeConversation,
 } from './savedConversation.ts';
 import type { SavedConversation } from './savedConversation.ts';
 import { INTERRUPTED_RESULT } from './interruptedCalls.ts';
@@ -54,6 +54,21 @@ const system: ChatMessage = { role: 'system', content: 'You answer about books.'
 
 const SHOP = conversationKey({ variant: 'popup', system: 'You answer about books.' });
 const HELP = conversationKey({ variant: 'popup', system: 'You answer about returns.' });
+
+test('only a reload of the same chat and history entry takes the wallet draft, once', () => {
+  const storage = mapStorage();
+  keepWalletDraft(SHOP, 'first', 'When is the book due?', storage);
+  assert.equal(takeWalletDraft(HELP, 'first', storage), '');
+  assert.equal(takeWalletDraft(SHOP, 'first', storage), 'When is the book due?');
+  assert.equal(takeWalletDraft(SHOP, 'first', storage), '');
+  for (const entry of [null, 'another']) {
+    keepWalletDraft(SHOP, 'first', 'When is the book due?', storage);
+    assert.equal(takeWalletDraft(SHOP, entry, storage), '');
+    assert.equal(takeWalletDraft(SHOP, 'first', storage), '');
+  }
+  keepWalletDraft(SHOP, 'first', 'When is the book due?', refusingStorage());
+  assert.equal(takeWalletDraft(SHOP, 'first', refusingStorage()), '');
+});
 
 test('the key names the chat\'s form and a hash of its instructions, the same on every page', () => {
   assert.match(SHOP, /^aiconnect:chat:popup:[0-9a-z]+$/);

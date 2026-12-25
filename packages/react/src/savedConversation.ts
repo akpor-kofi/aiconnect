@@ -128,6 +128,26 @@ export function conversationKey({ variant, system }: ChatIdentity): string {
   return `${KEY_PREFIX}${variant}:${textHash(system)}`;
 }
 
+// The question waiting for the extension has no turn or account yet. Keep its text apart from the transcript,
+// for one reload of the same history entry. The next visit to this chat discards it even on another page.
+export function keepWalletDraft(key: string, entry: string, text: string,
+  storage: Storage | null = tabStorage()): void {
+  attempt(() => storage?.setItem(`aiconnect:draft:${key}`, JSON.stringify({ entry, text })));
+}
+
+export function takeWalletDraft(key: string, entry: string | null, storage: Storage | null = tabStorage()): string {
+  const name = `aiconnect:draft:${key}`;
+  const draft: unknown = attempt(() => {
+    const value = storage?.getItem(name);
+    if (value) {
+      storage?.removeItem(name);
+      return JSON.parse(value);
+    }
+    return null;
+  });
+  return entry && isRecord(draft) && draft.entry === entry && typeof draft.text === 'string' ? draft.text : '';
+}
+
 // A file the visitor attached without its data: its chip keeps the name, the size and the kind. `source`, the PDF
 // a question asked again reads, goes too.
 function fileWithoutData({ name, size, kind, part, bytes }: PreparedAttachment): PreparedAttachment {

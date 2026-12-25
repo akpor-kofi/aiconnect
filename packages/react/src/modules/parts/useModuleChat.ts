@@ -16,6 +16,7 @@ import type { ApprovalSetting, ConnectionState, GuardPolicy, ToolSource } from '
 import { useAiConnect } from '../../AiConnectProvider.tsx';
 import { useChatKeptUnder, useSignInEnd } from '../../useAiChat.ts';
 import { useConversationKey } from '../../useKeptConversation.ts';
+import { keepWalletDraft, takeWalletDraft } from '../../savedConversation.ts';
 import type { ChatVariant } from '../../savedConversation.ts';
 import type { AskedQuestion, ChatTurn } from '../../useAiChat.ts';
 import { loadMcp } from './mcpModule.ts';
@@ -135,12 +136,40 @@ function usePendingQuestion(send: (question: AskedQuestion) => Promise<void>, st
   return { pendingQuestion, ask, forget };
 }
 
-// useCarriedDraft gives the question a hand over carried to this page, which arrives once the module is mounted. The
-// server render and the first render show an empty box, and the client gives the question to the first module that
-// listens. The hook returns the question with the function that drops it.
-function useCarriedDraft(): [string, () => void] {
+// A reload loses the request the extension is answering. Carry only its text as a draft: the new page
+// cannot tell whose approval it sees. A browser without the history entry's key leaves the question behind.
+function useReloadDraft(key: string | null, question: AskedQuestion | null, restore: (text: string) => void) {
+  const { client } = useAiConnect();
+  useEffect(() => {
+    if (key) {
+      const activation = window.navigation?.activation;
+      const entry = activation?.navigationType === 'reload' ? activation.entry.key : null;
+      const text = takeWalletDraft(key, entry);
+      if (text) {
+        restore(text);
+      }
+    }
+  }, [key, restore]);
+  useEffect(() => {
+    if (!key || !question?.text) {
+      return;
+    }
+    const hide = (event: PageTransitionEvent) => {
+      const entry = window.navigation?.currentEntry?.key;
+      if (!event.persisted && entry && client.state.status === 'connecting' && client.walletHost === 'extension') {
+        keepWalletDraft(key, entry, question.text);
+      }
+    };
+    window.addEventListener('pagehide', hide);
+    return () => window.removeEventListener('pagehide', hide);
+  }, [client, key, question]);
+}
+
+// The server render and first render show an empty box. A hand over or a reload brings the draft once mounted.
+function useCarriedDraft(key: string | null, question: AskedQuestion | null): [string, () => void] {
   const { client } = useAiConnect();
   const [draft, setDraft] = useState('');
+  useReloadDraft(key, question, setDraft);
   useEffect(() => client.onCarriedQuestion(setDraft), [client]);
   return [draft, useCallback(() => setDraft(''), [])];
 }
@@ -204,7 +233,7 @@ export function useModuleChat({ system, tools, mcp, guards, toolImages, approval
   const { chat, continueTurn } = useChatKeptUnder({ system, tools: toolSource, guards, toolImages, approval }, keptAs);
   const starts = useSignInStarts();
   const { pendingQuestion, ask: askNow, forget } = usePendingQuestion(chat.send, starts);
-  const [draft, dropDraft] = useCarriedDraft();
+  const [draft, dropDraft] = useCarriedDraft(keptAs, pendingQuestion);
   const { turns, reset: resetChat, dropFailedTurn } = chat;
   const dropWait = useFreeEnd(chat, askNow, continueTurn, starts);
 
