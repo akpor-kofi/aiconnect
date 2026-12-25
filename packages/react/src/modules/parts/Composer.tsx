@@ -2,8 +2,8 @@
 // and with its send button on a touch screen, whose Return key adds a line, and turns its send button into Stop
 // while the answer streams. When the site takes attachments, it shows the question's files above the text, takes
 // files pasted into it, and offers the attach button; when the site takes voice, its microphone button turns the box
-// into the dictation bar, whose transcript lands in the text. A question a hand over carried to the page comes in as
-// its text, for the visitor to send. While a question asked before the connection waits for it, Send stays held and
+// into the dictation bar, whose transcript lands in the text. A hand over or a reload can bring back a draft
+// for the visitor to send. While a question asked before the connection waits for it, Send stays held and
 // the next question stays in the box.
 
 import { useEffect } from 'react';
@@ -41,7 +41,7 @@ export interface ComposerProps {
   // The account's dictation, and whether the site takes voice.
   dictation?: Dictation | null;
   voice?: boolean;
-  // The question a hand over carried to the page (`ModuleChat.draft`).
+  // The question a hand over or a reload brought to the page (`ModuleChat.draft`).
   draft?: string;
 }
 

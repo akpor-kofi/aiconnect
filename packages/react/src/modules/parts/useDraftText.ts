@@ -1,5 +1,5 @@
-// The text of a question box, which takes the module's draft: the question another iPhone browser's hand over
-// carried to Safari (`ModuleChat.draft`). It needs no client, so the parts a host draws can use it.
+// The text of a question box, which takes the draft a hand over or a reload brought to the module.
+// It needs no client, so the parts a host draws can use it.
 
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';

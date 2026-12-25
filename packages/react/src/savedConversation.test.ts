@@ -70,6 +70,15 @@ test('only a reload of the same chat and history entry takes the wallet draft, o
   assert.equal(takeWalletDraft(SHOP, 'first', refusingStorage()), '');
 });
 
+test('a chat that takes a minute to mount discards the wallet draft', (context) => {
+  const storage = mapStorage();
+  context.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  keepWalletDraft(SHOP, 'first', 'When is the book due?', storage);
+  context.mock.timers.tick(60_000);
+  assert.equal(takeWalletDraft(SHOP, 'first', storage), '');
+  assert.equal(storage.length, 0);
+});
+
 test('the key names the chat\'s form and a hash of its instructions, the same on every page', () => {
   assert.match(SHOP, /^aiconnect:chat:popup:[0-9a-z]+$/);
   assert.equal(conversationKey({ variant: 'popup', system: 'You answer about books.' }), SHOP, 'the next page');

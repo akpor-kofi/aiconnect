@@ -76,6 +76,47 @@ test('a reload during wallet approval brings the question back for the visitor t
   await expect(field).toHaveValue('');
 });
 
+test('a second chat with the same instructions leaves no question for the first chat', async ({ page }) => {
+  await page.goto('/elements.html');
+  const chats = page.locator('aiconnect-chat[variant="inline"]');
+  await expect(chats.first().locator('.aic-field-input')).toBeVisible();
+  await chats.first().evaluate((chat) => chat.after(chat.cloneNode(false)));
+  const second = chats.nth(1);
+  const field = second.locator('.aic-field-input');
+  await field.fill('Only in the second chat');
+  await field.press('Enter');
+  await expect(second.getByText('Continue in AI Wallet')).toBeVisible();
+  await page.reload();
+  await page.evaluate(() => (window as unknown as PlayedWindow).approve());
+  await expect(chats.locator('.aic-account')).toContainText('Answers with Claude');
+  await expect(chats.locator('.aic-field-input')).toHaveValue('');
+});
+
+test('a reload that misses the chat leaves no draft for a later reload', async ({ page }) => {
+  const field = page.locator('.aic-field-input');
+  await field.fill('When is the book due?');
+  await field.press('Enter');
+  await expect(page.getByText('Continue in AI Wallet')).toBeVisible();
+  await page.route(page.url(), (route) => route.fulfill({ contentType: 'text/html', body: 'Back soon' }), { times: 1 });
+  await page.reload();
+  await expect(page.getByText('Back soon')).toBeVisible();
+  await page.reload();
+  await page.evaluate(() => (window as unknown as PlayedWindow).approve());
+  await expect(page.locator('.aic-account')).toContainText('Answers with Claude');
+  await expect(field).toHaveValue('');
+});
+
+test('following a link during wallet approval leaves no question in tab storage', async ({ page }) => {
+  const field = page.locator('.aic-field-input');
+  await field.fill('Left the bookshop');
+  await field.press('Enter');
+  await expect(page.getByText('Continue in AI Wallet')).toBeVisible();
+  await page.route('**/elements.html', (route) => route.fulfill({ contentType: 'text/html', body: 'Another page' }));
+  await page.getByRole('link', { name: 'Web Components page' }).click();
+  await expect(page.getByText('Another page')).toBeVisible();
+  expect(await page.evaluate(() => Object.values(sessionStorage).join(''))).not.toContain('Left the bookshop');
+});
+
 test('a second question before the connection stays in the box until the first one is answered', async ({ page }) => {
   const field = page.locator('.aic-field-input');
   const send = page.getByRole('button', { name: 'Send' });

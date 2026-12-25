@@ -3,7 +3,8 @@
 // that loads again, such as the next page of a site whose every link loads a new page, takes the conversation back
 // where it stopped. The browser keeps sessionStorage with the tab: a tab the visitor reopens, or a browser that
 // restores its last session, gets it back. New chat, signing out of a web account and a wallet that stops connecting
-// a page it connected forget it (useKeptConversation.ts).
+// a page it connected forget it (useKeptConversation.ts). A question waiting for the extension has no turn yet.
+// It can come back separately as a draft on the next reload (takeWalletDraft).
 //
 // The key is `aiconnect:chat:<variant>:<hash>`, the hash taken over the chat's instructions. Both are stable from page
 // to page and need nothing from the site. The variant (`inline`, `panel`, `popup`, `page`, or `hook` for `useAiChat`
@@ -54,6 +55,8 @@ export const CONVERSATION_FORMAT = 2;
 export const SAVED_CONVERSATION_LIMIT = 1_000_000;
 
 const KEY_PREFIX = 'aiconnect:chat:';
+const DRAFT_PREFIX = 'aiconnect:draft:';
+const DRAFT_LIFETIME_MS = 60_000;
 
 export interface SavedConversation {
   turns: ChatTurn[];
@@ -132,11 +135,11 @@ export function conversationKey({ variant, system }: ChatIdentity): string {
 // for one reload of the same history entry. The next visit to this chat discards it even on another page.
 export function keepWalletDraft(key: string, entry: string, text: string,
   storage: Storage | null = tabStorage()): void {
-  attempt(() => storage?.setItem(`aiconnect:draft:${key}`, JSON.stringify({ entry, text })));
+  attempt(() => storage?.setItem(DRAFT_PREFIX + key, JSON.stringify({ entry, text, savedAt: Date.now() })));
 }
 
 export function takeWalletDraft(key: string, entry: string | null, storage: Storage | null = tabStorage()): string {
-  const name = `aiconnect:draft:${key}`;
+  const name = DRAFT_PREFIX + key;
   const draft: unknown = attempt(() => {
     const value = storage?.getItem(name);
     if (value) {
@@ -145,7 +148,14 @@ export function takeWalletDraft(key: string, entry: string | null, storage: Stor
     }
     return null;
   });
-  return entry && isRecord(draft) && draft.entry === entry && typeof draft.text === 'string' ? draft.text : '';
+  if (!entry || !isRecord(draft) || draft.entry !== entry || typeof draft.text !== 'string'
+    || typeof draft.savedAt !== 'number') {
+    return '';
+  }
+  // The reload starts before pagehide on the outgoing page. A draft older than this navigation waited through
+  // another page without this chat. Even on the right page a late mount gets nothing after a minute.
+  const age = Date.now() - draft.savedAt;
+  return draft.savedAt >= Math.floor(performance.timeOrigin) && age >= 0 && age < DRAFT_LIFETIME_MS ? draft.text : '';
 }
 
 // A file the visitor attached without its data: its chip keeps the name, the size and the kind. `source`, the PDF

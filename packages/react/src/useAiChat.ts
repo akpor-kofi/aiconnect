@@ -295,7 +295,7 @@ export function useChatKeptUnder(options: UseAiChatOptions, key: string | null) 
   const { turns, busy, latestTurnsRef } = chat;
   const stop = useCallback(() => runningRef.current?.controller.abort(), [runningRef]);
   const left = useLeftPage(useCallback(() => runningRef.current?.controller.abort(PAGE_LEFT), [runningRef]));
-  const { restored, forget, keep, conversationId } = useKeptConversation({ key, client, system, guards,
+  const { restored, forget, keep, ownedKey, conversationId } = useKeptConversation({ key, client, system, guards,
     transcript: transcriptRef,
     turnStarts: turnStartsRef, resumes: options.tools?.resume !== undefined, activeGuard: activeGuardRef, setGuard,
     setTurns, running: { turns, busy, latestTurns: latestTurnsRef, answer: runningRef } });
@@ -325,7 +325,7 @@ export function useChatKeptUnder(options: UseAiChatOptions, key: string | null) 
     // The page took back the conversation an earlier page kept.
     restored,
   };
-  return { chat: aiChat, continueTurn: continueLast };
+  return { chat: aiChat, continueTurn: continueLast, ownedKey };
 }
 
 export function useAiChat(options: UseAiChatOptions) {

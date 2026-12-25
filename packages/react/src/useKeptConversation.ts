@@ -279,7 +279,8 @@ function useKeptForSource(key: string | null, client: AiConnect, keep: () => voi
 // `conversationId`, which gives the id the chat's runs pass to the tool source, or undefined for a chat that keeps no
 // conversation, whose calls the source records no task for.
 export function useKeptConversation(kept: KeptChat): {
-  restored: boolean; forget: () => void; keep: () => void; conversationId: () => string | undefined;
+  restored: boolean; forget: () => void; keep: () => void;
+  ownedKey: () => string | null; conversationId: () => string | undefined;
 } {
   const { key } = kept;
   const answeredRef = useRef<Answered>('none');
@@ -293,8 +294,10 @@ export function useKeptConversation(kept: KeptChat): {
   const restored = useTakeBack(key, kept.client, latest, progress);
   const { keep, keptForRef } = useSaving(key, kept.running, latest, progress);
   useKeptForSource(key, kept.client, keep, keptForRef);
+  // A second chat of the same form with the same instructions keeps neither a conversation nor a draft.
+  const ownedKey = useCallback(() => ownsRef.current ? key : null, [key]);
   const conversationId = useCallback(
-    () => (key && ownsRef.current ? conversationRef.current ??= newConversationId() : undefined), [key]);
+    () => (ownedKey() ? conversationRef.current ??= newConversationId() : undefined), [ownedKey]);
   const forget = useCallback(() => {
     // The new conversation is the free answers' own, unless an account answers the page now.
     if (answeredRef.current === 'linked' && latest.current.client.state.status !== 'connected') {
@@ -310,5 +313,5 @@ export function useKeptConversation(kept: KeptChat): {
     }
     conversationRef.current = null;
   }, [key, keptForRef]);
-  return { restored, forget, keep, conversationId };
+  return { restored, forget, keep, ownedKey, conversationId };
 }

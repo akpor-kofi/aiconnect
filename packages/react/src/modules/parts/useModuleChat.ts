@@ -6,9 +6,9 @@
 // not see start, as one of another tab or one made while the page waited in the back/forward cache or React kept the
 // module hidden, drops that question (signInStarts.ts). Signing out of a web account starts the conversation again
 // from the connection step, and so does a module shown again after a sign out or another sign in it missed while React
-// kept it hidden. Another iPhone browser's hand over to Safari carries that question, which comes back in Safari as a
-// draft in the question box (useDraftText.ts), until a sign out. The conversation is kept for the tab's visit under a
-// key named after the module's form (savedConversation.ts).
+// kept it hidden. A hand over to Safari or a reload while the extension waits for approval brings the question
+// back as a draft the visitor sends (useDraftText.ts). The conversation is kept for the tab's visit under a key
+// named after the module's form (savedConversation.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { answeringState } from '@tensorpass/aiconnect';
@@ -138,9 +138,11 @@ function usePendingQuestion(send: (question: AskedQuestion) => Promise<void>, st
 
 // A reload loses the request the extension is answering. Carry only its text as a draft: the new page
 // cannot tell whose approval it sees. A browser without the history entry's key leaves the question behind.
-function useReloadDraft(key: string | null, question: AskedQuestion | null, restore: (text: string) => void) {
+function useReloadDraft(ownedKey: () => string | null, question: AskedQuestion | null,
+  restore: (text: string) => void) {
   const { client } = useAiConnect();
   useEffect(() => {
+    const key = ownedKey();
     if (key) {
       const activation = window.navigation?.activation;
       const entry = activation?.navigationType === 'reload' ? activation.entry.key : null;
@@ -149,27 +151,46 @@ function useReloadDraft(key: string | null, question: AskedQuestion | null, rest
         restore(text);
       }
     }
-  }, [key, restore]);
+  }, [ownedKey, restore]);
   useEffect(() => {
-    if (!key || !question?.text) {
+    const key = ownedKey();
+    if (!key || !question?.text || !window.navigation?.activation) {
       return;
     }
+    // A link tells us the visitor is leaving. A reload from the browser's toolbar can skip the navigate event,
+    // so check the kind of navigation again on the new page. A cancelled or intercepted link leaves us here.
+    let leaving: NavigateEvent | undefined;
+    const navigate = (event: NavigateEvent) => {
+      leaving = event.navigationType === 'reload' || event.destination.sameDocument ? undefined : event;
+    };
+    const stayed = () => {
+      leaving = undefined;
+    };
     const hide = (event: PageTransitionEvent) => {
-      const entry = window.navigation?.currentEntry?.key;
-      if (!event.persisted && entry && client.state.status === 'connecting' && client.walletHost === 'extension') {
+      if (event.persisted || (leaving && !leaving.defaultPrevented && !leaving.signal.aborted)) {
+        return;
+      }
+      const entry = window.navigation.currentEntry?.key;
+      if (entry && client.state.status === 'connecting' && client.walletHost === 'extension') {
         keepWalletDraft(key, entry, question.text);
       }
     };
+    window.navigation.addEventListener('navigate', navigate);
+    window.navigation.addEventListener('navigatesuccess', stayed);
     window.addEventListener('pagehide', hide);
-    return () => window.removeEventListener('pagehide', hide);
-  }, [client, key, question]);
+    return () => {
+      window.navigation.removeEventListener('navigate', navigate);
+      window.navigation.removeEventListener('navigatesuccess', stayed);
+      window.removeEventListener('pagehide', hide);
+    };
+  }, [client, ownedKey, question]);
 }
 
 // The server render and first render show an empty box. A hand over or a reload brings the draft once mounted.
-function useCarriedDraft(key: string | null, question: AskedQuestion | null): [string, () => void] {
+function useCarriedDraft(ownedKey: () => string | null, question: AskedQuestion | null): [string, () => void] {
   const { client } = useAiConnect();
   const [draft, setDraft] = useState('');
-  useReloadDraft(key, question, setDraft);
+  useReloadDraft(ownedKey, question, setDraft);
   useEffect(() => client.onCarriedQuestion(setDraft), [client]);
   return [draft, useCallback(() => setDraft(''), [])];
 }
@@ -230,10 +251,12 @@ function useFreeEnd({ refusal, turns, dropFailedTurn }: FreeEndChat,
 export function useModuleChat({ system, tools, mcp, guards, toolImages, approval, variant }: ModuleChatOptions) {
   const toolSource = useMemo(() => tools ?? (mcp ? mcpTools(mcp) : undefined), [tools, mcp]);
   const keptAs = useConversationKey(variant, system);
-  const { chat, continueTurn } = useChatKeptUnder({ system, tools: toolSource, guards, toolImages, approval }, keptAs);
+  const { chat, continueTurn, ownedKey } = useChatKeptUnder({
+    system, tools: toolSource, guards, toolImages, approval,
+  }, keptAs);
   const starts = useSignInStarts();
   const { pendingQuestion, ask: askNow, forget } = usePendingQuestion(chat.send, starts);
-  const [draft, dropDraft] = useCarriedDraft(keptAs, pendingQuestion);
+  const [draft, dropDraft] = useCarriedDraft(ownedKey, pendingQuestion);
   const { turns, reset: resetChat, dropFailedTurn } = chat;
   const dropWait = useFreeEnd(chat, askNow, continueTurn, starts);
 
@@ -248,7 +271,7 @@ export function useModuleChat({ system, tools, mcp, guards, toolImages, approval
     forget();
   }, [dropWait, resetChat, forget]);
   // The chat starts again as the sign in that answered it ends (useAiChat.ts), and the question it kept, the wait
-  // for a sign in and the question a hand over carried go with it.
+  // for a sign in and the draft go with it.
   const signInEnded = useCallback(() => {
     dropWait();
     forget();
